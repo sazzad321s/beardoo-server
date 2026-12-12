@@ -1,6 +1,6 @@
 import express from 'express';
 import cors from 'cors';
-import { MongoClient } from 'mongodb';
+import { MongoClient, ObjectId } from 'mongodb';
 import 'dotenv/config';
 
 const app = express();
@@ -42,9 +42,22 @@ app.get('/users', async (req, res) => {
 });
 
 //services Related APIs
+app.get('/services', async (req, res) => {
+    const cursor = sercvicesCollection.find({}).sort({ createdAt: -1 });
+    const result = await cursor.toArray();
+    res.send(result);
+});
+
 app.post('/services', async (req, res) => {
     const service = req.body;
     const result = await sercvicesCollection.insertOne(service);
+    res.send(result);
+});
+
+app.patch('/services/:id', async (req, res) => {
+    const id = req.params.id;
+    const updatedService = req.body;
+    const result = await sercvicesCollection.updateOne({ _id: new ObjectId(id) }, { $set: updatedService });
     res.send(result);
 });
 
