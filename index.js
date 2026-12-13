@@ -106,6 +106,12 @@ app.post('/appointments', async (req, res) => {
     res.send(result);
 });
 
+app.get('/appointments', async (req, res) => {
+    const cursor = appointmentsCollection.find({});
+    const result = await cursor.toArray();
+    res.send(result);
+});
+
 app.get('/appointments/:email', async (req, res) => {
     const email = req.params.email;
     const query = { userEmail: email };
