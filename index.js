@@ -106,6 +106,15 @@ app.post('/appointments', async (req, res) => {
     res.send(result);
 });
 
+app.get('/appointments/:email', async (req, res) => {
+    const email = req.params.email;
+    const query = { userEmail: email };
+
+    const result = await appointmentsCollection.find(query).toArray();
+
+    res.send(result);
+});
+
 app.listen(port, () => {
   console.log(`Beardoo Boss is running on port ${port}`);
 });
