@@ -121,6 +121,26 @@ app.get('/appointments/:email', async (req, res) => {
     res.send(result);
 });
 
+app.patch('/appointments/:id/status', async (req, res) => {
+  const id = req.params.id;
+  const { status } = req.body;
+
+  const query = { _id: new ObjectId(id) };
+
+  const updateDoc = {
+    $set: {
+      status: status,
+    },
+  };
+
+  const result = await appointmentsCollection.updateOne(
+    query,
+    updateDoc
+  );
+
+  res.send(result);
+});
+
 app.listen(port, () => {
   console.log(`Beardoo Boss is running on port ${port}`);
 });
