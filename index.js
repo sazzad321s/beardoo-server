@@ -61,6 +61,12 @@ app.patch('/services/:id', async (req, res) => {
     res.send(result);
 });
 
+app.delete('/services/:id', async (req, res) => {
+    const id = req.params.id;
+    const result = await sercvicesCollection.deleteOne({ _id: new ObjectId(id) });
+    res.send(result);
+});
+
 app.listen(port, () => {
   console.log(`Beardoo Boss is running on port ${port}`);
 });
