@@ -26,7 +26,7 @@ export async function connectToMongoDB() {
 const connectedClient = await connectToMongoDB();
 const db = connectedClient.db('beardoo');
 const usersCollection = db.collection('user');
-const sercvicesCollection = db.collection('services');
+const servicesCollection = db.collection('services');
 const appointmentsCollection = db.collection('appointments');
 const transactionsCollection = db.collection('transactions');
 
@@ -43,27 +43,66 @@ app.get('/users', async (req, res) => {
 
 //services Related APIs
 app.get('/services', async (req, res) => {
-    const cursor = sercvicesCollection.find({}).sort({ createdAt: -1 });
+    
+    const query = {};
+    console.log(req.query);
+
+       if (req.query.search) {
+        query.name = {
+            $regex: req.query.search,
+            $options: 'i'
+        };
+    }
+
+     if(req.query.category){
+      query.category = req.query.category;
+   }
+
+      let sortOption = { createdAt: -1 };
+
+    if (req.query.sort === 'high-to-low') {
+        sortOption = { price: -1 };
+    }
+    else if (req.query.sort === 'low-to-high') {
+        sortOption = { price: 1 };
+    }
+
+    const cursor = servicesCollection.find(query).sort(sortOption);
     const result = await cursor.toArray();
+    res.send(result);
+});
+
+app.get('/services/:id', async (req, res) => {
+    const id = req.params.id;
+    const query = { _id: new ObjectId(id) };
+    const result = await servicesCollection.findOne(query);
     res.send(result);
 });
 
 app.post('/services', async (req, res) => {
     const service = req.body;
-    const result = await sercvicesCollection.insertOne(service);
+    const result = await servicesCollection.insertOne(service);
     res.send(result);
 });
 
 app.patch('/services/:id', async (req, res) => {
     const id = req.params.id;
     const updatedService = req.body;
-    const result = await sercvicesCollection.updateOne({ _id: new ObjectId(id) }, { $set: updatedService });
+    const result = await servicesCollection.updateOne({ _id: new ObjectId(id) }, { $set: updatedService });
     res.send(result);
 });
 
 app.delete('/services/:id', async (req, res) => {
     const id = req.params.id;
-    const result = await sercvicesCollection.deleteOne({ _id: new ObjectId(id) });
+    const result = await servicesCollection.deleteOne({ _id: new ObjectId(id) });
+    res.send(result);
+});
+
+
+//appointments Related APIs
+app.post('/appointments', async (req, res) => {
+    const appointment = req.body;
+    const result = await appointmentsCollection.insertOne(appointment);
     res.send(result);
 });
 
