@@ -154,7 +154,7 @@ app.get('/appointmentsid/:id', async (req, res) => {
 
     const result = await appointmentsCollection.findOne(query);
 
-    console.log("Database Result:", result);
+    
 
     res.send(result);
   } catch (error) {
@@ -331,6 +331,52 @@ app.post("/payments/checkout-verify", async (req, res) => {
   }
 });
 
+app.get("/transactions", async (req, res) => {
+  try {
+    const cursor = transactionsCollection.find({});
+    const result = await cursor.toArray();
+    res.send(result);
+  } catch (error) {
+    console.error("Error fetching transactions:", error);
+    res.status(500).send({
+      success: false,
+      message: "Something went wrong",
+    });
+  }
+});
+
+
+app.get("/transactions/total-collected", async (req, res) => {
+  try {
+    const result = await transactionsCollection.aggregate([
+      {
+        $match: {
+          payment_status: "paid",
+          currency: "bdt",
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          totalCollectedAmount: {
+            $sum: "$amount",
+          },
+        },
+      },
+    ]).toArray();
+
+    res.send({
+      totalCollectedAmount: result[0]?.totalCollectedAmount || 0,
+    });
+
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).send({
+      message: "Failed to calculate total collected amount",
+    });
+  }
+});
 
 app.listen(port, () => {
   console.log(`Beardoo Boss is running on port ${port}`);
