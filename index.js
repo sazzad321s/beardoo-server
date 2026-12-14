@@ -2,6 +2,9 @@ import express from 'express';
 import cors from 'cors';
 import { MongoClient, ObjectId } from 'mongodb';
 import 'dotenv/config';
+import Stripe from 'stripe';
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
 const app = express();
 const port = process.env.PORT || 8000;
@@ -159,6 +162,175 @@ app.get('/appointmentsid/:id', async (req, res) => {
     res.status(500).send({ message: "Something went wrong" });
   }
 });
+
+
+//transactions Related APIs
+// Payments Related APIs
+// Payments Related APIs
+
+app.post("/payments/checkout-verify", async (req, res) => {
+  try {
+    const { sessionId } = req.body;
+
+    if (!sessionId) {
+      return res.status(400).send({
+        success: false,
+        message: "Session ID is required",
+      });
+    }
+
+    const {
+      id,
+      status,
+      payment_status,
+      customer_email,
+      metadata,
+      payment_intent,
+      amount_total,
+      currency,
+    } = await stripe.checkout.sessions.retrieve(sessionId);
+
+    // 1. Check if payment is successful
+    if (status === "complete" && payment_status === "paid") {
+
+      // 2. Get Appointment ID and User ID from Metadata
+      const appointmentId = metadata?.appointmentId;
+      const userId = metadata?.userId;
+
+      if (
+        !appointmentId ||
+        !userId ||
+        !ObjectId.isValid(appointmentId)
+      ) {
+        return res.status(400).send({
+          success: false,
+          message: "Invalid appointment or user ID",
+        });
+      }
+
+      // 3. Find Appointment
+      const appointmentQuery = {
+        _id: new ObjectId(appointmentId),
+      };
+
+      const appointment = await appointmentsCollection.findOne(
+        appointmentQuery
+      );
+
+      if (!appointment) {
+        return res.status(404).send({
+          success: false,
+          message: "Appointment not found",
+        });
+      }
+
+      // 4. Check if Metadata User ID matches Appointment User ID
+      if (String(appointment.userId) !== String(userId)) {
+        return res.status(403).send({
+          success: false,
+          message: "User does not match appointment owner",
+        });
+      }
+
+      // 5. Verify Payment Amount and Currency
+      if (
+        amount_total !== Math.round(appointment.price * 100) ||
+        currency !== "bdt"
+      ) {
+        return res.status(400).send({
+          success: false,
+          message: "Payment amount or currency mismatch",
+        });
+      }
+
+      // 6. Check if this is a used session
+      const sessionQuery = {
+        session_id: id,
+      };
+
+      const existingPayment = await transactionsCollection.findOne(
+        sessionQuery
+      );
+
+      if (existingPayment) {
+
+        // Ensure appointment is marked as paid
+        await appointmentsCollection.updateOne(
+          appointmentQuery,
+          {
+            $set: {
+              paymentStatus: "paid",
+            },
+          }
+        );
+
+        return res.send({
+          success: true,
+          message: "Payment already verified",
+        });
+      }
+
+      // 7. Create Transaction Document
+      const payment = {
+        session_id: id,
+        payment_status,
+
+        userId: appointment.userId,
+        appointmentId: appointment._id,
+
+        payment_intent,
+
+        customerName: appointment.userName,
+        customerEmail: appointment.userEmail || customer_email,
+
+        serviceName: appointment.serviceName,
+        appointmentDate: appointment.appointmentDate,
+
+        amount: amount_total / 100,
+        currency,
+
+        payment_date: new Date(),
+      };
+
+      const result = await transactionsCollection.insertOne(payment);
+
+      // 8. Update Appointment Payment Status
+      const updatedDoc = {
+        $set: {
+          paymentStatus: "paid",
+        },
+      };
+
+      const updateResult = await appointmentsCollection.updateOne(
+        appointmentQuery,
+        updatedDoc
+      );
+
+      res.send({
+        success: true,
+        message: "Payment verified successfully",
+        result,
+        updateResult,
+      });
+
+      return;
+    }
+
+    res.send({
+      success: false,
+      message: "Payment verification failed",
+    });
+
+  } catch (error) {
+    console.error("Payment Verification Error:", error);
+
+    res.status(500).send({
+      success: false,
+      message: "Something went wrong",
+    });
+  }
+});
+
 
 app.listen(port, () => {
   console.log(`Beardoo Boss is running on port ${port}`);
