@@ -141,6 +141,25 @@ app.patch('/appointments/:id/status', async (req, res) => {
   res.send(result);
 });
 
+app.get('/appointmentsid/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+
+    console.log("Received ID:", id);
+
+    const query = { _id: new ObjectId(id) };
+
+    const result = await appointmentsCollection.findOne(query);
+
+    console.log("Database Result:", result);
+
+    res.send(result);
+  } catch (error) {
+    console.log(error);
+    res.status(500).send({ message: "Something went wrong" });
+  }
+});
+
 app.listen(port, () => {
   console.log(`Beardoo Boss is running on port ${port}`);
 });
