@@ -87,6 +87,17 @@ app.patch("/users/:id", async (req, res) => {
   }
 });
 
+
+app.get("/users/count", async (req, res) => {
+  try {
+    const totalUsers = await usersCollection.countDocuments();
+
+    res.send({ totalUsers });
+  } catch (error) {
+    res.status(500).send({ message: "Failed to count users" });
+  }
+});
+
 //services Related APIs
 app.get('/services', async (req, res) => {
     
@@ -250,6 +261,38 @@ app.get("/appointments/stats/:userId", async (req, res) => {
   }
 });
 
+
+app.get("/appointments/stats", async (req, res) => {
+  try {
+    const result = await appointmentsCollection.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalAppointments: { $sum: 1 },
+          pendingAppointments: {
+            $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] },
+          },
+          confirmedAppointments: {
+            $sum: { $cond: [{ $eq: ["$status", "confirmed"] }, 1, 0] },
+          },
+          cancelledAppointments: {
+            $sum: { $cond: [{ $eq: ["$status", "cancelled"] }, 1, 0] },
+          },
+        },
+      },
+    ]).toArray();
+
+    res.send(result[0] || {
+      totalAppointments: 0,
+      pendingAppointments: 0,
+      confirmedAppointments: 0,
+      cancelledAppointments: 0,
+    });
+  } catch (error) {
+    res.status(500).send({ message: "Failed to fetch appointment stats" });
+  }
+});
+
 app.get('/appointments', async (req, res) => {
     const cursor = appointmentsCollection.find({});
     const result = await cursor.toArray();
@@ -327,6 +370,14 @@ app.patch('/appointments/:id/cancel', async (req, res) => {
       message: "Failed to cancel appointment",
     });
   }
+});
+
+
+app.delete('/appointments/:id', async (req, res) => {
+    const id = req.params.id;
+    const query = { _id: new ObjectId(id) };
+    const result = await appointmentsCollection.deleteOne(query);
+    res.send(result);
 });
 
 
