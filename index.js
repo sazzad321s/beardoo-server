@@ -147,9 +147,68 @@ app.delete('/services/:id', async (req, res) => {
 
 //appointments Related APIs
 app.post('/appointments', async (req, res) => {
+  try {
     const appointment = req.body;
+
+    // Same customer cannot book same date and time
+    const existingCustomerBooking = await appointmentsCollection.findOne({
+      userId: appointment.userId,
+      appointmentDate: appointment.appointmentDate,
+      appointmentTime: appointment.appointmentTime,
+      status: { $ne: "cancelled" },
+    });
+
+    if (existingCustomerBooking) {
+      return res.status(409).send({
+        success: false,
+        message: "You already have an appointment at this time!",
+      });
+    }
+
+    // Same service, date and time cannot be booked twice
+    const existingBooking = await appointmentsCollection.findOne({
+      serviceId: appointment.serviceId,
+      appointmentDate: appointment.appointmentDate,
+      appointmentTime: appointment.appointmentTime,
+      status: { $ne: "cancelled" },
+    });
+
+    if (existingBooking) {
+      return res.status(409).send({
+        success: false,
+        message: "This slot is already booked!",
+      });
+    }
+
     const result = await appointmentsCollection.insertOne(appointment);
-    res.send(result);
+
+    res.send({ success: true, result });
+
+  } catch (error) {
+    res.status(500).send({
+      message: "Failed to book appointment",
+    });
+  }
+});
+
+
+app.get("/appointments/booked-slots", async (req, res) => {
+  try {
+    const { appointmentDate, serviceId } = req.query;
+
+    const result = await appointmentsCollection
+      .find({
+        appointmentDate,
+        serviceId,
+        status: { $ne: "cancelled" },
+      })
+      .project({ appointmentTime: 1, _id: 0 })
+      .toArray();
+
+    res.send(result.map((item) => item.appointmentTime));
+  } catch (error) {
+    res.status(500).send({ message: "Failed to fetch booked slots" });
+  }
 });
 
 app.get('/appointments', async (req, res) => {
