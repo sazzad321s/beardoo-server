@@ -211,6 +211,45 @@ app.get("/appointments/booked-slots", async (req, res) => {
   }
 });
 
+
+app.get("/appointments/stats/:userId", async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    const result = await appointmentsCollection
+      .aggregate([
+        { $match: { userId } },
+        {
+          $group: {
+            _id: null,
+            totalAppointments: { $sum: 1 },
+            pendingAppointments: {
+              $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] },
+            },
+            confirmedAppointments: {
+              $sum: { $cond: [{ $eq: ["$status", "confirmed"] }, 1, 0] },
+            },
+            cancelledAppointments: {
+              $sum: { $cond: [{ $eq: ["$status", "cancelled"] }, 1, 0] },
+            },
+          },
+        },
+      ])
+      .toArray();
+
+    res.send(
+      result[0] || {
+        totalAppointments: 0,
+        pendingAppointments: 0,
+        confirmedAppointments: 0,
+        cancelledAppointments: 0,
+      }
+    );
+  } catch (error) {
+    res.status(500).send({ message: "Failed to fetch appointment stats" });
+  }
+});
+
 app.get('/appointments', async (req, res) => {
     const cursor = appointmentsCollection.find({});
     const result = await cursor.toArray();
@@ -262,6 +301,31 @@ app.get('/appointmentsid/:id', async (req, res) => {
   } catch (error) {
     console.log(error);
     res.status(500).send({ message: "Something went wrong" });
+  }
+});
+
+app.patch('/appointments/:id/cancel', async (req, res) => {
+  try {
+    const id = req.params.id;
+
+    const query = { _id: new ObjectId(id) };
+
+    const updateDoc = {
+      $set: {
+        status: "cancelled",
+      },
+    };
+
+    const result = await appointmentsCollection.updateOne(
+      query,
+      updateDoc
+    );
+
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({
+      message: "Failed to cancel appointment",
+    });
   }
 });
 
