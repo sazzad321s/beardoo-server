@@ -3,8 +3,10 @@ import cors from 'cors';
 import { MongoClient, ObjectId } from 'mongodb';
 import 'dotenv/config';
 import Stripe from 'stripe';
+import { jwtVerify } from 'jose';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+const jwtSecret = new TextEncoder().encode(process.env.JWT_SECRET);
 
 const app = express();
 const port = process.env.PORT || 8000;
@@ -33,18 +35,60 @@ const servicesCollection = db.collection('services');
 const appointmentsCollection = db.collection('appointments');
 const transactionsCollection = db.collection('transactions');
 
+
+const verifyToken = async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+
+  if (!token) {
+    return res.status(401).send({ message: "Unauthorized" });
+  }
+
+  try {
+    const { payload } = await jwtVerify(token, jwtSecret, {
+      algorithms: ["HS256"],
+    });
+    const user = await usersCollection.findOne({
+      _id: new ObjectId(payload.sub),
+    });
+
+    if (!user) {
+      return res.status(401).send({ message: "Unauthorized" });
+    }
+
+    req.user = user;
+    next();
+  } catch {
+    return res.status(401).send({ message: "Unauthorized" });
+  }
+};
+
+const verifyCustomer = async(req, res, next) => {
+  if(req.user.role !== 'customer'){
+    return res.status(403).send({ message: "Forbidden" });
+  }
+  next();
+};
+
+const verifyAdmin = async (req, res, next) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).send({ message: "Forbidden" });
+  }
+  next();
+};
+
 app.get('/', (req, res) => {
   res.send('Beardoo Boss is running');
 });
 
 //User Related APIs
-app.get('/users', async (req, res) => {
+app.get('/users', verifyToken, verifyAdmin, async (req, res) => {
     const cursor = usersCollection.find({});
     const result = await cursor.toArray();
     res.send(result);
 });
 
-app.patch("/users/:id/block", async (req, res) => {
+app.patch("/users/:id/block", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { isBlocked } = req.body;
@@ -65,7 +109,7 @@ app.patch("/users/:id/block", async (req, res) => {
 });
 
 
-app.patch("/users/:id", async (req, res) => {
+app.patch("/users/:id", verifyToken, async (req, res) => {
   try {
     const { id } = req.params;
     const { name, image, phone } = req.body;
@@ -88,7 +132,7 @@ app.patch("/users/:id", async (req, res) => {
 });
 
 
-app.get("/users/count", async (req, res) => {
+app.get("/users/count", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const totalUsers = await usersCollection.countDocuments();
 
@@ -129,27 +173,27 @@ app.get('/services', async (req, res) => {
     res.send(result);
 });
 
-app.get('/services/:id', async (req, res) => {
+app.get('/services/:id', verifyToken, async (req, res) => {
     const id = req.params.id;
     const query = { _id: new ObjectId(id) };
     const result = await servicesCollection.findOne(query);
     res.send(result);
 });
 
-app.post('/services', async (req, res) => {
+app.post('/services', verifyToken, verifyAdmin, async (req, res) => {
     const service = req.body;
     const result = await servicesCollection.insertOne(service);
     res.send(result);
 });
 
-app.patch('/services/:id', async (req, res) => {
+app.patch('/services/:id', verifyToken, verifyAdmin, async (req, res) => {
     const id = req.params.id;
     const updatedService = req.body;
     const result = await servicesCollection.updateOne({ _id: new ObjectId(id) }, { $set: updatedService });
     res.send(result);
 });
 
-app.delete('/services/:id', async (req, res) => {
+app.delete('/services/:id', verifyToken, verifyAdmin, async (req, res) => {
     const id = req.params.id;
     const result = await servicesCollection.deleteOne({ _id: new ObjectId(id) });
     res.send(result);
@@ -157,7 +201,7 @@ app.delete('/services/:id', async (req, res) => {
 
 
 //appointments Related APIs
-app.post('/appointments', async (req, res) => {
+app.post('/appointments', verifyToken, verifyCustomer, async (req, res) => {
   try {
     const appointment = req.body;
 
@@ -203,7 +247,7 @@ app.post('/appointments', async (req, res) => {
 });
 
 
-app.get("/appointments/booked-slots", async (req, res) => {
+app.get("/appointments/booked-slots", verifyToken, async (req, res) => {
   try {
     const { appointmentDate, serviceId } = req.query;
 
@@ -223,7 +267,7 @@ app.get("/appointments/booked-slots", async (req, res) => {
 });
 
 
-app.get("/appointments/stats/:userId", async (req, res) => {
+app.get("/appointments/stats/:userId", verifyToken, async (req, res) => {
   try {
     const { userId } = req.params;
 
@@ -262,7 +306,7 @@ app.get("/appointments/stats/:userId", async (req, res) => {
 });
 
 
-app.get("/appointments/stats", async (req, res) => {
+app.get("/appointments/stats", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const result = await appointmentsCollection.aggregate([
       {
@@ -293,13 +337,13 @@ app.get("/appointments/stats", async (req, res) => {
   }
 });
 
-app.get('/appointments', async (req, res) => {
+app.get('/appointments', verifyToken, verifyAdmin, async (req, res) => {
     const cursor = appointmentsCollection.find({});
     const result = await cursor.toArray();
     res.send(result);
 });
 
-app.get('/appointments/:email', async (req, res) => {
+app.get('/appointments/:email', verifyToken, async (req, res) => {
     const email = req.params.email;
     const query = { userEmail: email };
 
@@ -308,7 +352,7 @@ app.get('/appointments/:email', async (req, res) => {
     res.send(result);
 });
 
-app.patch('/appointments/:id/status', async (req, res) => {
+app.patch('/appointments/:id/status', verifyToken, verifyAdmin, async (req, res) => {
   const id = req.params.id;
   const { status } = req.body;
 
@@ -328,7 +372,7 @@ app.patch('/appointments/:id/status', async (req, res) => {
   res.send(result);
 });
 
-app.get('/appointmentsid/:id', async (req, res) => {
+app.get('/appointmentsid/:id', verifyToken, async (req, res) => {
   try {
     const id = req.params.id;
 
@@ -347,7 +391,7 @@ app.get('/appointmentsid/:id', async (req, res) => {
   }
 });
 
-app.patch('/appointments/:id/cancel', async (req, res) => {
+app.patch('/appointments/:id/cancel', verifyToken, async (req, res) => {
   try {
     const id = req.params.id;
 
@@ -373,7 +417,7 @@ app.patch('/appointments/:id/cancel', async (req, res) => {
 });
 
 
-app.delete('/appointments/:id', async (req, res) => {
+app.delete('/appointments/:id', verifyToken, verifyCustomer, async (req, res) => {
     const id = req.params.id;
     const query = { _id: new ObjectId(id) };
     const result = await appointmentsCollection.deleteOne(query);
@@ -385,7 +429,7 @@ app.delete('/appointments/:id', async (req, res) => {
 // Payments Related APIs
 // Payments Related APIs
 
-app.post("/payments/checkout-verify", async (req, res) => {
+app.post("/payments/checkout-verify", verifyToken, async (req, res) => {
   try {
     const { sessionId } = req.body;
 
@@ -548,7 +592,7 @@ app.post("/payments/checkout-verify", async (req, res) => {
   }
 });
 
-app.get("/transactions", async (req, res) => {
+app.get("/transactions", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const cursor = transactionsCollection.find({});
     const result = await cursor.toArray();
@@ -563,7 +607,7 @@ app.get("/transactions", async (req, res) => {
 });
 
 
-app.get("/transactions/total-collected", async (req, res) => {
+app.get("/transactions/total-collected", verifyToken, verifyAdmin, async (req, res) => {
   try {
     const result = await transactionsCollection.aggregate([
       {
@@ -598,3 +642,5 @@ app.get("/transactions/total-collected", async (req, res) => {
 app.listen(port, () => {
   console.log(`Beardoo Boss is running on port ${port}`);
 });
+
+export default app;
